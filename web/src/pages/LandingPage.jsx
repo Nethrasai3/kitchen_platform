@@ -1,21 +1,22 @@
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { useAuth } from "../store/useAuth";
+import { useEffect } from "react";
 
 function LandingPage() {
+  const { user } = useAuth();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    if (user) navigate("/dashboard");
+  }, [user, navigate]);
+
   return (
     <div className="min-h-screen bg-[#fff8f0] font-sans text-gray-900">
-      {/* Hero Section with Parallax */}
       <section
-        className="relative h-[100vh] bg-fixed bg-center bg-cover flex items-center justify-center text-center"
-        style={{
-          backgroundImage: "url('/images/landingpage/spices.jpg')",
-        }}
+        className="relative h-[100vh] bg-fixed bg-center bg-cover flex items-center justify-center text-center "
+        style={{ backgroundImage: "url('/images/landingpage/spices.jpg')" }}
       >
-        {/* Overlay */}
-        {/* <div className="absolute inset-0 bg-black bg-opacity-50"></div> */}
-
-        {/* Changed to gray-900 with 5% opacity */}
-        {/* Hero Content */}
-        <div className="relative z-10 px-4 max-w-3xl top-24">
+        <div className="relative z-10 px-4 max-w-3xl top-34">
           <h1 className="text-4xl md:text-6xl font-extrabold text-[#FFD600] drop-shadow-lg">
             Bagara Box 220
           </h1>
@@ -24,15 +25,13 @@ function LandingPage() {
             and Chicken Fry with Pappucharu, served fresh in Alwal.
           </p>
           <Link
-            to="/pos"
-            className="mt-6 inline-block bg-[#E31837] text-white px-8 py-3 rounded-full font-bold text-lg hover:bg-[#c9152f] transition"
+            to="/signup"
+            className="mt-6 inline-block bg-[#f4712f] text-white px-8 py-3 rounded-full font-bold text-lg hover:bg-[#FFD600] hover:text-[#f4712f] transition"
           >
-            Order Now
+            Get Started
           </Link>
         </div>
       </section>
-
-      {/* About Section */}
       <section className="py-16 px-6 md:px-20 bg-[#fff8f0] text-center">
         <h2 className="text-3xl font-bold text-[#E31837] mb-6">Our Story</h2>
         <p className="text-gray-700 max-w-3xl mx-auto">
@@ -43,8 +42,6 @@ function LandingPage() {
           every dish is made to satisfy both heart and hunger.
         </p>
       </section>
-
-      {/* Signature Dishes */}
       <section className="py-16 px-6 md:px-12 bg-[#FFFAE6]">
         <h3 className="text-3xl font-bold text-center text-[#E31837] mb-10">
           Our Specialities
@@ -86,8 +83,6 @@ function LandingPage() {
           ))}
         </div>
       </section>
-
-      {/* Footer */}
       <footer className="bg-[#E31837] text-white text-center py-6">
         <p>📍 Hi-Tension Road, Alwal, Hyderabad, Telangana</p>
         <p>☎ +91-XXXXXXXXXX</p>

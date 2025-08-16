@@ -1,36 +1,49 @@
 import { useState, useEffect } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { useAuth } from "../store/useAuth";
 
 function Navbar() {
   const [isOpen, setIsOpen] = useState(false);
-  const [isScrolled, setIsScrolled] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
 
   useEffect(() => {
     const handleScroll = () => {
-      setIsScrolled(window.scrollY > 50); // Trigger after 50px scroll
+      setScrolled(window.scrollY > 50);
     };
-
     window.addEventListener("scroll", handleScroll);
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
+  const handleLogout = () => {
+    logout();
+    navigate("/login");
+  };
+
   return (
     <nav
-      className={`fixed w-full z-50 transition-all duration-500 ease-in-out ${
-        isScrolled ? "bg-black py-2 shadow-lg" : "bg-transparent py-4"
-      }`}
+      className={`fixed w-[70%] left-1/2 transform -translate-x-1/2 z-50 rounded-2xl transition-all duration-300 ${
+        scrolled ? "bg-[#E31837] h-14" : "bg-[#E31837]/30 h-20"
+      } top-1`}
+      style={{ backdropFilter: "blur(5px)" }}
     >
-      <div className="container mx-auto flex justify-center items-center gap-48 text-white">
+      <div className="container mx-auto flex justify-between items-center px-6 h-full">
         {/* Logo */}
         <Link to="/">
-          <img src="./images/logo.png" alt="" style={{ width: "60px" }} />
+          <img
+            src="/images/logo.png"
+            alt="Bagara Box 220"
+            style={{ width: "50px" }}
+            className="transition-all duration-300"
+          />
         </Link>
 
-        {/* Hamburger Menu */}
+        {/* Hamburger Menu for Mobile */}
         <div className="md:hidden">
           <button
             onClick={() => setIsOpen(!isOpen)}
-            className="focus:outline-none"
+            className="text-white focus:outline-none"
           >
             <svg
               className="w-6 h-6"
@@ -42,38 +55,68 @@ function Navbar() {
                 strokeLinecap="round"
                 strokeLinejoin="round"
                 strokeWidth="2"
-                d="M4 6h16M4 12h16m-7 6h7"
+                d={isOpen ? "M6 18L18 6M6 6l12 12" : "M4 6h16M4 12h16m-7 6h7"}
               />
             </svg>
           </button>
         </div>
 
-        {/* Links */}
+        {/* Navigation Links */}
         <ul
-          className={`md:flex md:space-x-12 ${
+          className={`${
             isOpen ? "block" : "hidden"
-          } absolute md:static bg-orange-700 md:bg-transparent top-16 right-4 p-4 md:p-0 rounded-md md:flex-row flex-col text-xl font-extrabold `}
+          } md:flex md:space-x-6 text-white text-sm font-medium absolute md:static bg-[#E31837]/80 md:bg-transparent top-14 right-4 md:right-auto p-4 md:p-0 rounded-md md:rounded-none`}
         >
-          <li>
-            <Link to="/" className="hover:text-yellow-300">
+          <li className="mb-2 md:mb-0">
+            <Link to="/" className="hover:text-[#FFD600] block md:inline">
               Home
             </Link>
           </li>
-          <li>
-            <Link to="/pos" className="hover:text-yellow-300">
-              POS
+          <li className="mb-2 md:mb-0">
+            <Link
+              to="/pricing"
+              className="hover:text-[#FFD600] block md:inline"
+            >
+              Pricing
             </Link>
           </li>
-          <li>
-            <Link to="/about" className="hover:text-yellow-300">
-              About
+          <li className="mb-2 md:mb-0">
+            <Link
+              to="/resources"
+              className="hover:text-[#FFD600] block md:inline"
+            >
+              Resources
             </Link>
           </li>
-          <li>
-            <Link to="/contact" className="hover:text-yellow-300">
-              Contact
-            </Link>
-          </li>
+          {!user ? (
+            <>
+              <li className="mb-2 md:mb-0">
+                <Link
+                  to="/login"
+                  className="hover:text-[#FFD600] block md:inline"
+                >
+                  Sign In
+                </Link>
+              </li>
+              <li>
+                <Link
+                  to="/signup"
+                  className="bg-[#f4712f] text-white px-4 py-2 rounded-full hover:bg-[#FFD600] hover:text-[#f4712f] transition block md:inline"
+                >
+                  Sign Up
+                </Link>
+              </li>
+            </>
+          ) : (
+            <li>
+              <button
+                onClick={handleLogout}
+                className="bg-[#f4712f] text-white px-4 py-2 rounded-full hover:bg-[#FFD600] hover:text-[#f4712f] transition block md:inline"
+              >
+                Logout
+              </button>
+            </li>
+          )}
         </ul>
       </div>
     </nav>

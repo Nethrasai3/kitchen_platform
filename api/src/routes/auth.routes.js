@@ -1,15 +1,37 @@
-import { Router } from 'express';
-import bcrypt from 'bcryptjs';
-import jwt from 'jsonwebtoken';
-import User from '../models/User.js';
+import { Router } from "express";
+import bcrypt from "bcryptjs";
+import jwt from "jsonwebtoken";
+import { z } from "zod";
+import User from "../models/User.js";
+import { sendVerificationEmail } from "../services/email.js";
 
 const r = Router();
 
+const signupSchema = z.object({
+  name: z.string().min(1, "Name is required"),
+  email: z.string().email("Invalid email format").trim(),
+});
+
+const verifySchema = z.object({
+  email: z.string().email("Invalid email format").trim(),
+  code: z.string().length(6, "Code must be 6 digits"),
+});
+
+const setPasswordSchema = z.object({
+  email: z.string().email("Invalid email format").trim(),
+  password: z.string().min(6, "Password must be at least 6 characters"),
+});
+
+const loginSchema = z.object({
+  email: z.string().email("Invalid email format").trim(),
+  password: z.string().min(1, "Password is required"),
+});
+
 /**
  * @swagger
- * /auth/register:
+ * /auth/signup:
  *   post:
- *     summary: Register a new user
+ *     summary: Start signup process by sending a verification code
  *     tags: [Auth]
  *     requestBody:
  *       required: true
@@ -17,40 +39,191 @@ const r = Router();
  *         application/json:
  *           schema:
  *             type: object
- *             required:
- *               - name
- *               - phone
- *               - password
- *               - role
+ *             required: [name, email]
  *             properties:
  *               name: { type: string, example: "John Doe" }
- *               phone: { type: string, example: "1234567890" }
- *               password: { type: string, example: "pass123" }
- *               role: { type: string, enum: ["ADMIN", "CASHIER", "CHEF", "DELIVERY"], example: "ADMIN" }
+ *               email: { type: string, example: "john@example.com" }
  *     responses:
  *       200:
- *         description: User created
+ *         description: Verification code sent
  *         content:
  *           application/json:
  *             schema:
  *               type: object
  *               properties:
- *                 id: { type: string, example: "507f1f77bcf86cd799439011" }
+ *                 message: { type: string, example: "Verification code sent to email" }
  *       400:
- *         description: Invalid input
+ *         description: Invalid input or email already registered
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 error: { type: string, example: "Email already registered" }
+ *       500:
+ *         description: Server error
  */
-r.post('/register', async (req, res) => {
-  const { name, phone, password, role } = req.body;
-  const passwordHash = await bcrypt.hash(password, 10);
-  const user = await User.create({ name, phone, passwordHash, role });
-  res.json({ id: user._id });
+r.post("/signup", async (req, res) => {
+  try {
+    console.log("Signup Request Body:", req.body); // Debug log
+    const data = signupSchema.parse(req.body);
+    const existing = await User.findOne({ email: data.email });
+    if (existing)
+      return res.status(400).json({ error: "Email already registered" });
+
+    const code = Math.floor(100000 + Math.random() * 900000).toString();
+    const expires = new Date(Date.now() + 10 * 60 * 1000);
+
+    await User.create({
+      name: data.name,
+      email: data.email,
+      verificationCode: code,
+      verificationExpires: expires,
+    });
+
+    await sendVerificationEmail(data.email, code);
+    res.json({ message: "Verification code sent to email" });
+  } catch (err) {
+    console.error("Signup Error:", err); // Debug log
+    res.status(400).json({
+      error:
+        err.errors?.map((e) => e.message).join(", ") || "Validation failed",
+    });
+  }
+});
+
+/**
+ * @swagger
+ * /auth/verify:
+ *   post:
+ *     summary: Verify email with code
+ *     tags: [Auth]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [email, code]
+ *             properties:
+ *               email: { type: string, example: "john@example.com" }
+ *               code: { type: string, example: "123456" }
+ *     responses:
+ *       200:
+ *         description: Email verified
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 message: { type: string, example: "Email verified, please set your password" }
+ *       400:
+ *         description: Invalid or expired code
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 error: { type: string, example: "Invalid or expired code" }
+ *       500:
+ *         description: Server error
+ */
+r.post("/verify", async (req, res) => {
+  try {
+    console.log("Verify Request Body:", req.body); // Debug log
+    const { email, code } = verifySchema.parse(req.body);
+    const user = await User.findOne({
+      email,
+      verificationCode: code,
+      verificationExpires: { $gt: new Date() },
+    });
+    if (!user)
+      return res.status(400).json({ error: "Invalid or expired code" });
+
+    user.isVerified = true;
+    user.verificationCode = null;
+    user.verificationExpires = null;
+    await user.save();
+
+    res.json({ message: "Email verified, please set your password" });
+  } catch (err) {
+    console.error("Verify Error:", err); // Debug log
+    res.status(400).json({
+      error:
+        err.errors?.map((e) => e.message).join(", ") || "Validation failed",
+    });
+  }
+});
+
+/**
+ * @swagger
+ * /auth/set-password:
+ *   post:
+ *     summary: Set password for verified user
+ *     tags: [Auth]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [email, password]
+ *             properties:
+ *               email: { type: string, example: "john@example.com" }
+ *               password: { type: string, example: "password123" }
+ *     responses:
+ *       200:
+ *         description: Password set, user logged in
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 token: { type: string, example: "jwt.token.here" }
+ *                 role: { type: string, example: "CASHIER" }
+ *                 name: { type: string, example: "John Doe" }
+ *       400:
+ *         description: Email not verified or not found
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 error: { type: string, example: "Email not verified or not found" }
+ *       500:
+ *         description: Server error
+ */
+r.post("/set-password", async (req, res) => {
+  try {
+    console.log("Set Password Request Body:", req.body); // Debug log
+    const { email, password } = setPasswordSchema.parse(req.body);
+    const user = await User.findOne({ email, isVerified: true });
+    if (!user)
+      return res.status(400).json({ error: "Email not verified or not found" });
+
+    user.passwordHash = await bcrypt.hash(password, 10);
+    await user.save();
+
+    const token = jwt.sign(
+      { id: user._id, role: user.role, name: user.name },
+      process.env.JWT_SECRET,
+      { expiresIn: "7d" }
+    );
+    res.json({ token, role: user.role, name: user.name });
+  } catch (err) {
+    console.error("Set Password Error:", err); // Debug log
+    res.status(400).json({
+      error:
+        err.errors?.map((e) => e.message).join(", ") || "Validation failed",
+    });
+  }
 });
 
 /**
  * @swagger
  * /auth/login:
  *   post:
- *     summary: Login a user
+ *     summary: Login with email and password
  *     tags: [Auth]
  *     requestBody:
  *       required: true
@@ -58,34 +231,58 @@ r.post('/register', async (req, res) => {
  *         application/json:
  *           schema:
  *             type: object
- *             required:
- *               - phone
- *               - password
+ *             required: [email, password]
  *             properties:
- *               phone: { type: string, example: "1234567890" }
- *               password: { type: string, example: "pass123" }
+ *               email: { type: string, example: "john@example.com" }
+ *               password: { type: string, example: "password123" }
  *     responses:
  *       200:
- *         description: Login successful
+ *         description: Successful login
  *         content:
  *           application/json:
  *             schema:
  *               type: object
  *               properties:
- *                 token: { type: string, example: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." }
- *                 role: { type: string, example: "ADMIN" }
+ *                 token: { type: string, example: "jwt.token.here" }
+ *                 role: { type: string, example: "CASHIER" }
  *                 name: { type: string, example: "John Doe" }
  *       401:
- *         description: Invalid credentials
+ *         description: Invalid credentials or email not verified
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 error: { type: string, example: "Invalid credentials or email not verified" }
+ *       400:
+ *         description: Validation failed
  */
-r.post('/login', async (req, res) => {
-  const { phone, password } = req.body;
-  const user = await User.findOne({ phone });
-  if (!user) return res.status(401).json({ error: 'Invalid credentials' });
-  const ok = await bcrypt.compare(password, user.passwordHash);
-  if (!ok) return res.status(401).json({ error: 'Invalid credentials' });
-  const token = jwt.sign({ id: user._id, role: user.role, name: user.name }, process.env.JWT_SECRET, { expiresIn: '7d' });
-  res.json({ token, role: user.role, name: user.name });
+r.post("/login", async (req, res) => {
+  try {
+    console.log("Login Request Body:", req.body); // Debug log
+    const { email, password } = loginSchema.parse(req.body);
+    const user = await User.findOne({ email, isVerified: true });
+    if (!user)
+      return res
+        .status(401)
+        .json({ error: "Invalid credentials or email not verified" });
+
+    const ok = await bcrypt.compare(password, user.passwordHash);
+    if (!ok) return res.status(401).json({ error: "Invalid credentials" });
+
+    const token = jwt.sign(
+      { id: user._id, role: user.role, name: user.name },
+      process.env.JWT_SECRET,
+      { expiresIn: "7d" }
+    );
+    res.json({ token, role: user.role, name: user.name });
+  } catch (err) {
+    console.error("Login Error:", err); // Debug log
+    res.status(400).json({
+      error:
+        err.errors?.map((e) => e.message).join(", ") || "Validation failed",
+    });
+  }
 });
 
 export default r;
